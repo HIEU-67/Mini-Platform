@@ -1,7 +1,12 @@
+<?php $isAdmin = Auth::isAdmin(); ?>
 <section class="page-hero">
     <div>
         <h1>Danh mục sản phẩm</h1>
-        <p class="muted">Chọn sản phẩm bạn yêu thích và trải nghiệm quy trình Checkout 3 bước với kiểm tra tồn kho tức thời.</p>
+        <?php if ($isAdmin): ?>
+            <p class="muted">Đang xem danh mục ở chế độ quản trị viên &mdash; tài khoản quản trị không dùng giỏ hàng.</p>
+        <?php else: ?>
+            <p class="muted">Chọn sản phẩm bạn yêu thích và trải nghiệm quy trình Checkout 3 bước với kiểm tra tồn kho tức thời.</p>
+        <?php endif; ?>
     </div>
 
     <form action="<?= View::e(View::url('/')) ?>" method="get" class="search-form">
@@ -53,16 +58,20 @@
                     <div class="product-footer">
                         <span class="product-price"><?= View::e(View::formatVnd($product['price'])) ?></span>
 
-                        <form action="<?= View::e(View::url('/cart/add')) ?>" method="post" class="add-cart-inline">
-                            <?= Csrf::field() ?>
-                            <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
-                            <input type="hidden" name="quantity" value="1">
-                            <input type="hidden" name="redirect_to" value="back">
-                            <input type="hidden" name="back_path" value="/">
-                            <button type="submit" class="btn btn-primary btn-sm" <?= !$inStock ? 'disabled' : '' ?>>
-                                <?= $inStock ? '+ Thêm vào giỏ' : 'Tạm hết' ?>
-                            </button>
-                        </form>
+                        <?php if ($isAdmin): ?>
+                            <span class="badge badge-info">Chế độ xem trước</span>
+                        <?php else: ?>
+                            <form action="<?= View::e(View::url('/cart/add')) ?>" method="post" class="add-cart-inline">
+                                <?= Csrf::field() ?>
+                                <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
+                                <input type="hidden" name="quantity" value="1">
+                                <input type="hidden" name="redirect_to" value="back">
+                                <input type="hidden" name="back_path" value="/">
+                                <button type="submit" class="btn btn-primary btn-sm" <?= !$inStock ? 'disabled' : '' ?>>
+                                    <?= $inStock ? '+ Thêm vào giỏ' : 'Tạm hết' ?>
+                                </button>
+                            </form>
+                        <?php endif; ?>
                     </div>
                 </div>
             </article>

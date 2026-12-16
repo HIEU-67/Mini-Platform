@@ -202,4 +202,108 @@ return static function (TestRunner $runner, array $ctx): void {
             "Session cookie missing HttpOnly/SameSite security flags (got: {$sessionCookie}). See public/index.php:5-7"
         );
     });
+
+    $runner->test('T3.10', 'Admin UI hides Cart, My Orders, and Add-to-Cart forms while preserving Guest/Customer UI', static function () use ($baseUrl): void {
+        // Guest sees cart link & add-to-cart form
+        $guest = new HttpClient($baseUrl);
+        $guestHome = $guest->get('/', false);
+        TestRunner::assertSame(200, $guestHome['status']);
+        TestRunner::assertContains('href="/cart"', $guestHome['body']);
+        TestRunner::assertContains('action="/cart/add"', $guestHome['body']);
+
+        // Customer sees cart link, my orders & add-to-cart form
+        $customer = new HttpClient($baseUrl);
+        $cCsrf = $customer->fetchCsrfToken('/login');
+        $customer->post('/login', [
+            '_csrf_token' => $cCsrf,
+            'email'       => 'customer@miniplatform.local',
+            'password'    => 'Customer@123',
+        ], false);
+        $custHome = $customer->get('/', false);
+        TestRunner::assertContains('href="/cart"', $custHome['body']);
+        TestRunner::assertContains('href="/orders"', $custHome['body']);
+        TestRunner::assertContains('action="/cart/add"', $custHome['body']);
+        $custDetail = $customer->get('/products/show?id=1', false);
+        TestRunner::assertContains('action="/cart/add"', $custDetail['body']);
+
+        // Admin hides cart link, my orders, and add-to-cart forms on both catalog & detail pages
+        $admin = new HttpClient($baseUrl);
+        $aCsrf = $admin->fetchCsrfToken('/login');
+        $admin->post('/login', [
+            '_csrf_token' => $aCsrf,
+            'email'       => 'admin@miniplatform.local',
+            'password'    => 'Admin@123',
+        ], false);
+
+        $adminHome = $admin->get('/', false);
+        TestRunner::assertSame(200, $adminHome['status']);
+        TestRunner::assertContains('href="/admin/orders"', $adminHome['body']);
+        TestRunner::assertNotContains('href="/cart"', $adminHome['body']);
+        TestRunner::assertNotContains('href="/orders"', $adminHome['body']);
+        TestRunner::assertNotContains('action="/cart/add"', $adminHome['body']);
+        TestRunner::assertContains('Chế độ xem trước', $adminHome['body']);
+
+        $adminDetail = $admin->get('/products/show?id=1', false);
+        TestRunner::assertSame(200, $adminDetail['status']);
+        TestRunner::assertNotContains('action="/cart/add"', $adminDetail['body']);
+        TestRunner::assertContains('Tài khoản quản trị không dùng giỏ hàng', $adminDetail['body']);
+    });
+
+    $runner->test('T3.11', 'Admin is strictly blocked on all Cart & Checkout GET/POST routes without mutating DB', static function () use ($baseUrl, $testPdo): void {
+        $admin = new HttpClient($baseUrl);
+
+        // Even if guest adds item to cart BEFORE logging in as admin, admin login must clear it and block cart/checkout
+        $guestCsrf = $admin->fetchCsrfToken('/');
+        $admin->post('/cart/add', ['_csrf_token' => $guestCsrf, 'product_id' => 1, 'quantity' => 1], false);
+
+        $loginCsrf = $admin->fetchCsrfToken('/login');
+        $admin->post('/login', [
+            '_csrf_token' => $loginCsrf,
+            'email'       => 'admin@miniplatform.local',
+            'password'    => 'Admin@123',
+        ], false);
+
+        $ordersBefore = (int) $testPdo->query('SELECT COUNT(*) FROM orders')->fetchColumn();
+        $stock1Before = (int) $testPdo->query('SELECT stock_qty FROM products WHERE id = 1')->fetchColumn();
+
+        $adminPage = $admin->get('/admin/orders', true);
+        $adminCsrf = $admin->extractCsrfToken($adminPage['body']) ?? $loginCsrf;
+
+        // Block all GET cart & checkout routes
+        foreach (['/cart', '/checkout/step-1', '/checkout/step-2', '/checkout/step-3'] as $getPath) {
+            $res = $admin->get($getPath, false);
+            TestRunner::assertSame(302, $res['status'], "Admin GET {$getPath} must redirect");
+            TestRunner::assertSame('/admin/orders', $res['location'], "Admin GET {$getPath} must redirect to /admin/orders");
+        }
+
+        // Verify flash error message is shown after blocked access
+        $afterBlocked = $admin->get('/admin/orders', true);
+        TestRunner::assertContains('Tài khoản quản trị (Admin) không sử dụng chức năng giỏ hàng và đặt đơn hàng', $afterBlocked['body']);
+
+        // Block all POST cart & checkout routes
+        $postEndpoints = [
+            '/cart/add'             => ['_csrf_token' => $adminCsrf, 'product_id' => 1, 'quantity' => 2],
+            '/cart/update'          => ['_csrf_token' => $adminCsrf, 'quantities' => [1 => 2]],
+            '/cart/remove'          => ['_csrf_token' => $adminCsrf, 'product_id' => 1],
+            '/cart/clear'           => ['_csrf_token' => $adminCsrf],
+            '/checkout/step-1'      => [
+                '_csrf_token'      => $adminCsrf,
+                'customer_name'    => 'Admin Bypass',
+                'customer_phone'   => '0901000001',
+                'shipping_address' => '123 Test',
+            ],
+            '/checkout/step-2'      => ['_csrf_token' => $adminCsrf, 'payment_method' => 'cod'],
+            '/checkout/place-order' => ['_csrf_token' => $adminCsrf],
+        ];
+
+        foreach ($postEndpoints as $postPath => $payload) {
+            $res = $admin->post($postPath, $payload, false);
+            TestRunner::assertSame(302, $res['status'], "Admin POST {$postPath} must redirect");
+            TestRunner::assertSame('/admin/orders', $res['location'], "Admin POST {$postPath} must redirect to /admin/orders");
+        }
+
+        // Ensure zero DB mutation (no orders created, no stock deducted)
+        TestRunner::assertSame($ordersBefore, (int) $testPdo->query('SELECT COUNT(*) FROM orders')->fetchColumn(), 'Admin blocked checkout must not create orders');
+        TestRunner::assertSame($stock1Before, (int) $testPdo->query('SELECT stock_qty FROM products WHERE id = 1')->fetchColumn(), 'Admin blocked cart/checkout must not deduct stock');
+    });
 };
