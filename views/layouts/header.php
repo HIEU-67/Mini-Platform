@@ -1,6 +1,7 @@
 <?php
 $currentUser = Auth::user();
-$cartCount = CartController::getTotalQuantity();
+$isAdmin = Auth::isAdmin();
+$cartCount = $isAdmin ? 0 : CartController::getTotalQuantity();
 $flashes = Flash::getAll();
 ?>
 <!DOCTYPE html>
@@ -21,21 +22,24 @@ $flashes = Flash::getAll();
 
         <nav class="main-nav">
             <a href="<?= View::e(View::url('/')) ?>">Sản phẩm</a>
-            <a href="<?= View::e(View::url('/cart')) ?>" class="nav-cart">
-                Giỏ hàng
-                <?php if ($cartCount > 0): ?>
-                    <span class="cart-pill"><?= $cartCount ?></span>
-                <?php endif; ?>
-            </a>
+            <?php if (!$isAdmin): ?>
+                <a href="<?= View::e(View::url('/cart')) ?>" class="nav-cart">
+                    Giỏ hàng
+                    <?php if ($cartCount > 0): ?>
+                        <span class="cart-pill"><?= $cartCount ?></span>
+                    <?php endif; ?>
+                </a>
+            <?php endif; ?>
 
             <?php if ($currentUser): ?>
-                <a href="<?= View::e(View::url('/orders')) ?>">Đơn hàng của tôi</a>
-                <?php if (Auth::isAdmin()): ?>
-                    <a href="<?= View::e(View::url('/admin/orders')) ?>" class="nav-admin">Quản trị đơn hàng</a>
+                <?php if ($isAdmin): ?>
+                    <a href="<?= View::e(View::url('/admin/orders')) ?>" class="nav-admin">Quản lý đơn hàng</a>
+                <?php else: ?>
+                    <a href="<?= View::e(View::url('/orders')) ?>">Đơn hàng của tôi</a>
                 <?php endif; ?>
                 <span class="user-greeting">
                     <?= View::e($currentUser['full_name']) ?>
-                    <span class="role-tag"><?= $currentUser['role'] === 'admin' ? 'Admin' : 'Customer' ?></span>
+                    <span class="role-tag"><?= $isAdmin ? 'Admin' : 'Customer' ?></span>
                 </span>
                 <form action="<?= View::e(View::url('/logout')) ?>" method="post" class="inline-form">
                     <?= Csrf::field() ?>

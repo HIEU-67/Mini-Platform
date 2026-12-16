@@ -40,6 +40,10 @@ class Auth
             'phone'     => $user['phone'] ?? '',
             'address'   => $user['address'] ?? '',
         ];
+
+        if (($user['role'] ?? '') === 'admin') {
+            unset($_SESSION['cart'], $_SESSION['checkout'], $_SESSION['_old_checkout_shipping']);
+        }
     }
 
     public static function logout(): void
@@ -64,6 +68,14 @@ class Auth
         if (!self::isAdmin()) {
             Flash::set('error', 'Bạn không có quyền truy cập khu vực quản trị.');
             View::redirect('/');
+        }
+    }
+
+    public static function forbidAdminForShopping(): void
+    {
+        if (self::isAdmin()) {
+            Flash::set('error', 'Tài khoản quản trị (Admin) không sử dụng chức năng giỏ hàng và đặt đơn hàng.');
+            View::redirect('/admin/orders');
         }
     }
 }

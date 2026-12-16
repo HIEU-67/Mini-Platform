@@ -7,6 +7,7 @@ class CheckoutController
     private function ensureCheckoutReady(): array
     {
         Auth::requireLogin();
+        Auth::forbidAdminForShopping();
 
         $cart = CartController::getDetailedCart();
         if ($cart['items'] === []) {
@@ -63,6 +64,7 @@ class CheckoutController
 
     public function postStep1(): void
     {
+        Auth::forbidAdminForShopping();
         Csrf::requireValid('/checkout/step-1');
         $this->ensureCheckoutReady();
 
@@ -105,6 +107,7 @@ class CheckoutController
 
     public function postStep2(): void
     {
+        Auth::forbidAdminForShopping();
         Csrf::requireValid('/checkout/step-2');
         $this->ensureCheckoutReady();
 
@@ -145,6 +148,7 @@ class CheckoutController
 
     public function placeOrder(): void
     {
+        Auth::forbidAdminForShopping();
         Csrf::requireValid('/checkout/step-3');
         $cart = $this->ensureCheckoutReady();
 

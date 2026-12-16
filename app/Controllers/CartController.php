@@ -74,12 +74,15 @@ class CartController
 
     public function index(): void
     {
+        Auth::forbidAdminForShopping();
+
         $cart = self::getDetailedCart();
         View::render('checkout/cart', ['cart' => $cart], 'Giỏ hàng');
     }
 
     public function add(): void
     {
+        Auth::forbidAdminForShopping();
         Csrf::requireValid('/');
 
         $productId = (int) ($_POST['product_id'] ?? 0);
@@ -122,6 +125,7 @@ class CartController
 
     public function update(): void
     {
+        Auth::forbidAdminForShopping();
         Csrf::requireValid('/cart');
 
         $quantities = $_POST['quantities'] ?? [];
@@ -167,6 +171,7 @@ class CartController
 
     public function remove(): void
     {
+        Auth::forbidAdminForShopping();
         Csrf::requireValid('/cart');
 
         $productId = (int) ($_POST['product_id'] ?? 0);
@@ -177,6 +182,7 @@ class CartController
 
     public function clear(): void
     {
+        Auth::forbidAdminForShopping();
         Csrf::requireValid('/cart');
 
         unset($_SESSION['cart'], $_SESSION['checkout']);
