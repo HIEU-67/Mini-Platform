@@ -28,12 +28,26 @@ class CheckoutController
         return $cart;
     }
 
+    private function hasValidShipping(?array $shipping): bool
+    {
+        if (!is_array($shipping)) {
+            return false;
+        }
+
+        return trim((string) ($shipping['customer_name'] ?? '')) !== ''
+            && trim((string) ($shipping['customer_phone'] ?? '')) !== ''
+            && trim((string) ($shipping['shipping_address'] ?? '')) !== '';
+    }
+
     public function step1(): void
     {
         $cart = $this->ensureCheckoutReady();
         $user = Auth::user();
 
-        $shipping = $_SESSION['checkout']['shipping'] ?? [
+        $oldShipping = $_SESSION['_old_checkout_shipping'] ?? null;
+        unset($_SESSION['_old_checkout_shipping']);
+
+        $shipping = $oldShipping ?? $_SESSION['checkout']['shipping'] ?? [
             'customer_name'    => $user['full_name'] ?? '',
             'customer_phone'   => $user['phone'] ?? '',
             'shipping_address' => $user['address'] ?? '',
@@ -59,12 +73,15 @@ class CheckoutController
             'note'             => trim((string) ($_POST['note'] ?? '')),
         ];
 
-        $_SESSION['checkout']['shipping'] = $shipping;
-
-        if ($shipping['customer_name'] === '' || $shipping['customer_phone'] === '' || $shipping['shipping_address'] === '') {
+        if (!$this->hasValidShipping($shipping)) {
+            unset($_SESSION['checkout']['shipping']);
+            $_SESSION['_old_checkout_shipping'] = $shipping;
             Flash::set('error', 'Vui lòng nhập đầy đủ họ tên người nhận, số điện thoại và địa chỉ giao hàng.');
             View::redirect('/checkout/step-1');
         }
+
+        unset($_SESSION['_old_checkout_shipping']);
+        $_SESSION['checkout']['shipping'] = $shipping;
 
         View::redirect('/checkout/step-2');
     }
@@ -72,7 +89,7 @@ class CheckoutController
     public function step2(): void
     {
         $cart = $this->ensureCheckoutReady();
-        if (empty($_SESSION['checkout']['shipping']['customer_name'])) {
+        if (!$this->hasValidShipping($_SESSION['checkout']['shipping'] ?? null)) {
             Flash::set('warning', 'Vui lòng hoàn thành Bước 1 trước.');
             View::redirect('/checkout/step-1');
         }
@@ -108,8 +125,8 @@ class CheckoutController
         $shipping = $_SESSION['checkout']['shipping'] ?? null;
         $paymentMethod = $_SESSION['checkout']['payment_method'] ?? null;
 
-        if (empty($shipping['customer_name'])) {
-            Flash::set('warning', 'Vui lòng nhập thông tin giao hàng trước.');
+        if (!$this->hasValidShipping($shipping)) {
+            Flash::set('warning', 'Vui lòng nhập đầy đủ thông tin giao hàng trước.');
             View::redirect('/checkout/step-1');
         }
 
@@ -134,7 +151,7 @@ class CheckoutController
         $shipping = $_SESSION['checkout']['shipping'] ?? null;
         $paymentMethod = $_SESSION['checkout']['payment_method'] ?? null;
 
-        if (empty($shipping['customer_name']) || !$paymentMethod || !isset(PAYMENT_METHODS[$paymentMethod])) {
+        if (!$this->hasValidShipping($shipping) || !$paymentMethod || !isset(PAYMENT_METHODS[$paymentMethod])) {
             Flash::set('error', 'Thông tin thanh toán chưa đầy đủ. Vui lòng thực hiện lại từng bước.');
             View::redirect('/checkout/step-1');
         }

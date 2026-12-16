@@ -36,6 +36,7 @@ Mini-Platform/
 │   ├── index.php            # Front Controller
 │   ├── .htaccess            # Rewrite URL cho Apache XAMPP
 │   └── assets/              # CSS, JS, SVG sản phẩm
+├── tests/                   # Bộ test tự động E2E & Integration (32 test cases)
 ├── .gitignore
 └── README.md
 ```
@@ -83,3 +84,46 @@ Mini-Platform/
 php -S localhost:8000 -t public
 ```
 Sau đó mở trình duyệt tại: `http://localhost:8000`
+
+---
+
+## Kiểm thử tự động (Automated E2E Test Suite — nhánh `test/automated-e2e-suite`)
+
+Dự án tích hợp bộ kiểm thử tự động thuần PHP 8+ (không cần cài Composer/PHPUnit) phủ 5 nhóm kịch bản (32 test cases): cú pháp & cấu trúc PHP, kết nối & schema `mini_ecommerce_db`, xác thực/phân quyền/IDOR/CSRF/Session cookie, giỏ hàng & Checkout Wizard 3 bước (PDO Transaction), và Order State Machine kèm hủy đơn hoàn kho.
+
+### Điều kiện môi trường
+- **PHP 8+ CLI** có sẵn các extension mặc định của XAMPP (`pdo_mysql`, `curl`, `mbstring`).
+- Đã khởi động **Apache** và **MySQL** trên **XAMPP Control Panel**.
+- Đã import `database/schema.sql` và `database/seed.sql` vào database `mini_ecommerce_db`.
+
+### Lệnh chạy toàn bộ bộ test
+Từ thư mục gốc của dự án (`Mini-Platform`), chạy:
+```powershell
+php tests/run_all.php
+```
+
+### Cơ chế cô lập & an toàn dữ liệu
+- Database chính **`mini_ecommerce_db`** chỉ được truy vấn ở chế độ **chỉ đọc (read-only)** để xác minh kết nối/schema và chụp ảnh trạng thái trước–sau khi chạy test.
+- Toàn bộ kịch bản E2E ghi dữ liệu tự động khởi tạo một **database tạm riêng biệt** (`mini_ecommerce_test_<random>`) từ `database/schema.sql` + `database/seed.sql` và chạy một PHP Built-in Server cục bộ sử dụng router `tests/e2e_router.php` (tiêm kết nối DB test qua `Database::setConnection()`).
+- Khi kết thúc (kể cả khi có lỗi), hook dọn dẹp tự động tắt server tạm và thực thi `DROP DATABASE IF EXISTS mini_ecommerce_test_<random>`, đảm bảo **không làm hỏng hoặc thay đổi dữ liệu mẫu trong `mini_ecommerce_db`**.
+
+---
+
+## Quy trình Git cho nhánh `test/automated-e2e-suite`
+
+Remote repository: `https://github.com/HIEU-67/Mini-Platform.git`
+
+```powershell
+# 1. Kiểm tra nhánh hiện tại và danh sách file thay đổi
+git branch --show-current
+git status
+
+# 2. Thêm các file hợp lệ vào staging (tránh file tạm/nhạy cảm như config/database.local.php)
+git add README.md public/index.php app/Controllers/CheckoutController.php tests/
+
+# 3. Tạo commit trên nhánh test/automated-e2e-suite
+git commit -m "test: add automated E2E test suite and fix session/checkout issues"
+
+# 4. Đẩy nhánh mới lên remote origin (giữ nguyên nhánh main)
+git push -u origin test/automated-e2e-suite
+```
